@@ -1,6 +1,19 @@
-# Incidex – From Report to Resolution
+# OpsDesk – Cloud Operations & Incident Management Platform
 
-Incidex is a full-stack MERN (MongoDB, Express, React, Node.js) Incident Management Platform designed to manage the incident lifecycle—from reporting, triage, and assignment to collaboration and resolution—with JWT authentication and Role-Based Access Control (RBAC).
+**OpsDesk** is a full-stack MERN (MongoDB, Express, React, Node.js) cloud operations and incident management platform adapted from the open-source [Incidex](https://github.com/Sohxmdv/incidex) project.
+
+**Repository:** [https://github.com/PriteshMantri03/OpsDesk](https://github.com/PriteshMantri03/OpsDesk)
+
+---
+
+## Purpose
+
+OpsDesk provides engineering and operations teams with a structured workflow to manage production incidents from report to resolution:
+- **Centralized incident reporting and tracking** with severity, category, tags, and lifecycle states.
+- **Incident assignment and status management** with `resolvedAt` and `closedAt` lifecycle timestamps.
+- **Team and user management** for organizing responders and administering workspace access.
+- **Role-based access control (RBAC)** across `admin`, `manager`, `engineer`, and `viewer` roles.
+- **Collaboration through incident comments** directly on incident detail pages.
 
 ---
 
@@ -16,70 +29,63 @@ Incidex is a full-stack MERN (MongoDB, Express, React, Node.js) Incident Managem
 - [Running the Application](#running-the-application)
 - [API Endpoints](#api-endpoints)
 - [Authentication & Role Permissions](#authentication--role-permissions)
-- [Testing & Build Commands](#testing--build-commands)
-- [Known Limitations & Incomplete Features](#known-limitations--incomplete-features)
-- [Attribution & License](#attribution--license)
+- [Testing & Verification](#testing--verification)
+- [Known Limitations](#known-limitations)
+- [Attribution](#attribution)
 
 ---
 
 ## Implemented Features
 
 ### Authentication & Authorization
-- User registration (`POST /api/auth/register`, defaults to `engineer` role) and login (`POST /api/auth/login`)
-- JWT Bearer authentication with session persistence via `localStorage` (`incidex_token`) and `/api/auth/me` bootstrap
-- Logout support
-- Protected routes (`ProtectedRoute`) and admin-only route guarding (`RoleProtectedRoute`)
-- Backend RBAC middleware (`protect`, `authorize`)
+- User registration (`POST /api/auth/register`, defaulting to the `engineer` role) and login (`POST /api/auth/login`).
+- JWT Bearer authentication with session persistence via `localStorage` (`incidex_token`) and `/api/auth/me` session bootstrapping.
+- Logout support and protected route guards (`ProtectedRoute`, `RoleProtectedRoute`).
+- Four RBAC roles: `admin`, `manager`, `engineer`, and `viewer`.
 
 ### Dashboard
-- Live **Open Incidents** count and **Critical Open** count KPI cards
-- **Assigned to Me** incident list widget with click-through navigation to incident details (`/incidents/:id`)
-- TanStack React Query data fetching with loading and error states
+- Live **Open Incidents** and **Critical Open** KPI cards.
+- **Assigned to Me** incident list widget with click-through navigation to incident details (`/incidents/:id`).
 
 ### Incident Management
-- Create incidents (`/incidents/new`) with title, description, priority, category, optional team, optional assignee, and tags
-- Paginated incident list (`/incidents`) with URL-persisted `status`, `priority`, `search`, and `page` query parameters
-- Clearable status and priority filter dropdowns
-- Server-side search across incident `title`, `reporter` (`firstName`, `lastName`, `email`), and full MongoDB `_id`
-- Incident details view (`/incidents/:id`) with:
-  - Inline editing of `title`, `description`, `category`, and `tags` (for `admin`, `manager`, `engineer`)
-  - Inline status updates (`open`, `in_progress`, `on_hold`, `resolved`, `closed`) with `resolvedAt` / `closedAt` timestamps
-  - Inline user assignment/reassignment (for `admin`, `manager`)
-  - Incident comments thread (create and view comments)
+- **Create Incidents (`/incidents/new`):** Title, description, priority, category, optional team, optional assignee, and tags.
+- **List, Filter & Search (`/incidents`):** Paginated table with URL-persisted `status`, `priority`, `search`, and `page` parameters; clearable Status and Priority filters; and server-side search across `title`, `reporter` (`firstName`, `lastName`, `email`), and exact MongoDB `_id`.
+- **Incident Details (`/incidents/:id`):**
+  - Inline editing of `title`, `description`, `category`, and `tags` (`admin`, `manager`, `engineer`).
+  - Inline status updates (`open`, `in_progress`, `on_hold`, `resolved`, `closed`).
+  - Inline user assignment and reassignment (`admin`, `manager`).
+  - Comment creation and chronological comment thread display.
 
 ### Admin Management (`admin` role only)
-- **Users Management (`/users`):** List all users with name, email, role, and active status; update user roles; deactivate and reactivate accounts (with self-demotion and self-deactivation guards)
-- **Teams Management (`/teams`):** List teams; create, edit, and delete teams (blocked by backend if incidents still reference the team); add and remove team members
-- Admin-only **Teams** and **Users** navigation links in the sidebar
+- **Users Management (`/users`):** View all users (name, email, role, active status), update user roles, and deactivate/reactivate accounts (with self-demotion and self-deactivation guards).
+- **Teams Management (`/teams`):** Create, edit, and delete teams (blocked by backend if incidents still reference the team), assign team leads, and add/remove team members.
+
+### Backend Security Hardening
+- `helmet` security headers and `1mb` JSON body size limit.
+- `express-rate-limit` on `/api/auth/register` and `/api/auth/login` (HTTP `429` on limit exceeded).
+- Email normalization (`trim().toLowerCase()`), email format validation, and minimum 8-character password enforcement.
+- Inactive user login rejection (`403`) and duplicate email conflict handling (`409`).
+- ObjectId, enum, and active-assignee validation across incident operations.
+- RBAC enforcement on `PATCH /api/incidents/:id` (blocking `viewer` edits).
+- Centralized malformed-JSON (`400`), `404`, and global error handlers without leaking stack traces.
 
 ---
 
 ## Tech Stack
 
-| Layer | Technologies |
+| Layer | Technologies & Libraries |
 | :--- | :--- |
 | **Frontend** | React 19, Vite 8, Tailwind CSS 4 (`@tailwindcss/vite`), React Router v7, TanStack React Query v5, Axios, Lucide React |
-| **Backend** | Node.js (CommonJS), Express 5, Mongoose 9, `jsonwebtoken`, `bcryptjs`, `cors`, `cookie-parser`, `dotenv` |
+| **Backend** | Node.js (CommonJS), Express 5, Mongoose 9, `jsonwebtoken`, `bcryptjs`, `helmet`, `express-rate-limit`, `cors`, `cookie-parser`, `dotenv` |
 | **Database** | MongoDB (Atlas or Local) |
-| **Tooling** | ESLint 10, Nodemon |
+| **Tooling** | ESLint 10, Nodemon, Node.js built-in test runner (`node:test`) |
 
 ---
 
 ## Architecture
 
-### Backend (`backend/src/`)
-Follows a layered Express architecture:
-- `server.js` loads environment variables, registers Mongoose schemas (`src/models/index.js`), connects to MongoDB (`src/config/db.js`), and binds the HTTP server.
-- `app.js` configures CORS (`CLIENT_ORIGIN`), JSON body parsing, cookie parsing, `/api/*` route modules, and the root health check (`GET /`).
-- `routes/` maps HTTP endpoints to `protect` / `authorize` middleware (`src/middleware/authMiddleware.js`) and `controllers/`.
-- `models/` defines Mongoose schemas (`User`, `Team`, `Incident`, `Comment`) and password-hashing hooks.
-
-### Frontend (`frontend/src/`)
-Follows a feature-based architecture:
-- `routes/` (`AppRouter.jsx`, `ProtectedRoute.jsx`, `RoleProtectedRoute.jsx`) manages public, authenticated, and role-gated routes.
-- `contexts/authContext.jsx` manages authenticated `user` state, `login`, `register`, `logout`, and `/api/auth/me` session bootstrapping.
-- `lib/axios.js` configures `apiClient` with a request interceptor attaching `Authorization: Bearer <token>` and a response interceptor clearing `incidex_token` on `401`.
-- `features/` groups domain modules (`auth`, `dashboard`, `incidents`, `teams`, `users`) into `api/` wrappers, React Query `hooks/`, and UI `components/`.
+- **Frontend (`frontend/src/`):** Feature-based modular SPA separating `api/` wrappers, TanStack Query `hooks/`, UI `components/`, `pages/`, `layouts/`, and `routes/`. `AuthContext` manages user session state, while `apiClient` (`src/lib/axios.js`) attaches `Authorization: Bearer <token>` and clears the token on `401` responses.
+- **Backend (`backend/src/`):** Layered Express REST API separating `server.js` (startup & DB connection), `app.js` (security middleware, CORS, routing, error handling), `middleware/authMiddleware.js` (`protect`, `authorize`), `routes/`, `controllers/`, and `models/` (`User`, `Team`, `Incident`, `Comment`).
 
 ```text
 React Pages & Components
@@ -91,7 +97,7 @@ Feature Hooks (TanStack React Query)
 Axios API Layer (src/lib/axios.js)
         │
         ▼
-Express REST API (middleware -> controllers)
+Express REST API (Helmet -> CORS -> Rate Limit -> Auth/RBAC -> Controllers)
         │
         ▼
 MongoDB (Mongoose Models)
@@ -102,40 +108,26 @@ MongoDB (Mongoose Models)
 ## Project Structure
 
 ```text
-incidex-main/
+OpsDesk/
+├── .gitignore
 ├── README.md
 ├── backend/
 │   ├── .env.example
+│   ├── .gitignore
 │   ├── package.json
-│   └── src/
-│       ├── app.js
-│       ├── server.js
-│       ├── config/
-│       │   └── db.js
-│       ├── controllers/
-│       │   ├── authController.js
-│       │   ├── commentController.js
-│       │   ├── incidentController.js
-│       │   ├── teamController.js
-│       │   └── userController.js
-│       ├── middleware/
-│       │   └── authMiddleware.js
-│       ├── models/
-│       │   ├── Comment.js
-│       │   ├── Incident.js
-│       │   ├── Team.js
-│       │   ├── User.js
-│       │   └── index.js
-│       ├── routes/
-│       │   ├── authRoutes.js
-│       │   ├── commentRoutes.js
-│       │   ├── incidentRoutes.js
-│       │   ├── teamRoutes.js
-│       │   └── userRoutes.js
-│       └── utils/
-│           ├── constants.js
-│           └── generateToken.js
+│   ├── src/
+│   │   ├── app.js
+│   │   ├── server.js
+│   │   ├── config/db.js
+│   │   ├── controllers/     (authController, commentController, incidentController, teamController, userController)
+│   │   ├── middleware/      (authMiddleware)
+│   │   ├── models/          (Comment, Incident, Team, User, index)
+│   │   ├── routes/          (authRoutes, commentRoutes, incidentRoutes, teamRoutes, userRoutes)
+│   │   └── utils/           (constants, generateToken)
+│   └── tests/
+│       └── security.test.js
 └── frontend/
+    ├── .gitignore
     ├── eslint.config.js
     ├── index.html
     ├── package.json
@@ -143,18 +135,9 @@ incidex-main/
     └── src/
         ├── App.jsx
         ├── main.jsx
-        ├── components/
-        │   ├── layout/      (Sidebar, SidebarItem, Topbar)
-        │   ├── shared/      (EmptyState, PageHeader)
-        │   └── ui/          (Badge, Pagination, SearchInput, Select)
-        ├── contexts/
-        │   └── authContext.jsx
-        ├── features/
-        │   ├── auth/api/
-        │   ├── dashboard/   (components, hooks)
-        │   ├── incidents/   (api, components, hooks, constants.js)
-        │   ├── teams/       (api, hooks)
-        │   └── users/       (api, hooks)
+        ├── components/      (layout/, shared/, ui/)
+        ├── contexts/        (authContext.jsx)
+        ├── features/        (auth/, dashboard/, incidents/, teams/, users/)
         ├── layouts/         (AppLayout, AuthLayout)
         ├── lib/             (axios.js, queryClient.js)
         ├── pages/           (Dashboard, Incidents, IncidentDetails, CreateIncident, Login, Register, Users, Teams, Analytics, Profile, Settings, Unauthorized, NotFound)
@@ -168,15 +151,18 @@ incidex-main/
 ### Prerequisites
 - Node.js 20+
 - npm
-- MongoDB (MongoDB Atlas cluster or local MongoDB instance)
+- MongoDB (MongoDB Atlas or local MongoDB)
 
 ### Installation
 ```bash
-# Backend dependencies
+git clone https://github.com/PriteshMantri03/OpsDesk.git
+cd OpsDesk
+
+# Install backend dependencies
 cd backend
 npm install
 
-# Frontend dependencies
+# Install frontend dependencies
 cd ../frontend
 npm install
 ```
@@ -186,7 +172,7 @@ npm install
 ## Environment Variables
 
 ### Backend (`backend/.env`)
-Create `backend/.env` based on [backend/.env.example](backend/.env.example) using your own values:
+Create `backend/.env` based on [backend/.env.example](backend/.env.example) using your own local values:
 
 ```env
 PORT=5000
@@ -207,23 +193,23 @@ VITE_API_BASE_URL=http://localhost:5000/api
 
 ## MongoDB Setup & First Admin User
 
-1. Set `MONGO_URI` in `backend/.env` to a valid MongoDB Atlas or local connection string.
-2. Note: `backend/src/server.js` configures `dns.setServers(["8.8.8.8", "8.8.4.4"])` at startup to avoid `mongodb+srv://` DNS resolution failures on some Windows networks.
-3. Start the backend and frontend, then register your first account via `http://localhost:5173/register` (or `POST /api/auth/register`). Public registration always assigns the default `"engineer"` role.
-4. To access admin-only features (`/users`, `/teams`, role management), promote that first user's `role` field to `"admin"` directly in MongoDB (e.g., via MongoDB Atlas Data Explorer or `mongosh`), then log out and log back in.
+1. Configure `MONGO_URI` in `backend/.env` to point to your MongoDB Atlas cluster or local MongoDB instance.
+2. Note: `backend/src/server.js` sets `dns.setServers(["8.8.8.8", "8.8.4.4"])` at startup to prevent `mongodb+srv://` DNS SRV resolution issues on some Windows networks.
+3. Start both servers and register your first account at `http://localhost:5173/register`. Public registration assigns the `"engineer"` role by default.
+4. To access admin routes (`/users`, `/teams`), promote that first user's `role` field to `"admin"` in MongoDB (via Atlas Data Explorer or `mongosh`), then log out and log back in.
 
 ---
 
 ## Running the Application
 
-Start the backend (from `backend/`):
+Start the backend (`backend/`):
 ```bash
-npm run dev      # development with nodemon
+npm run dev      # development server with nodemon
 # or
 npm start        # production node src/server.js
 ```
 
-Start the frontend (from `frontend/`):
+Start the frontend (`frontend/`):
 ```bash
 npm run dev      # Vite dev server at http://localhost:5173
 ```
@@ -234,44 +220,35 @@ npm run dev      # Vite dev server at http://localhost:5173
 
 All endpoints except `/`, `/api/auth/register`, and `/api/auth/login` require `Authorization: Bearer <token>`.
 
-### Health Check
-- `GET /` — API health status
-
-### Auth (`/api/auth`)
-- `POST /api/auth/register` — Public. Register user (`{ firstName, lastName, email, password }`); assigns `engineer` role.
-- `POST /api/auth/login` — Public. Authenticate (`{ email, password }`); returns JWT and user profile.
-- `GET /api/auth/me` — Private. Returns currently authenticated user.
-
-### Incidents (`/api/incidents`)
-- `POST /api/incidents` — `admin`, `manager`, `engineer`. Create incident.
-- `GET /api/incidents` — All authenticated roles. List incidents with `status`, `priority`, `assignee`, `search`, `page`, `limit`.
-- `GET /api/incidents/:id` — All authenticated roles. Get incident details.
-- `PATCH /api/incidents/:id` — Authenticated (`protect` only; see Known Limitations). Update `title`, `description`, `category`, `tags`.
-- `PATCH /api/incidents/:id/status` — `admin`, `manager`, `engineer`. Update lifecycle `status`.
-- `PATCH /api/incidents/:id/assign` — `admin`, `manager`. Assign incident (`{ assigneeId }`).
-- `DELETE /api/incidents/:id` — `admin`, `manager`. Delete incident.
-
-### Comments (`/api`)
-- `POST /api/incidents/:incidentId/comments` — All authenticated roles. Add comment.
-- `GET /api/incidents/:incidentId/comments` — All authenticated roles. List comments for an incident.
-- `PATCH /api/comments/:id` — Author only (enforced in controller). Edit comment.
-- `DELETE /api/comments/:id` — Author, `admin`, or `manager` (enforced in controller). Delete comment.
-
-### Teams (`/api/teams`)
-- `GET /api/teams` — All authenticated roles. List teams.
-- `GET /api/teams/:id` — All authenticated roles. Get single team.
-- `POST /api/teams` — `admin` only. Create team.
-- `PATCH /api/teams/:id` — `admin` only. Update team `name`, `description`, `lead`.
-- `PATCH /api/teams/:id/members` — `admin` only. Add member (`{ userId }`).
-- `DELETE /api/teams/:id/members/:userId` — `admin` only. Remove member.
-- `DELETE /api/teams/:id` — `admin` only. Delete team (blocked if incidents reference it).
-
-### Users (`/api/users`)
-- `GET /api/users` — All authenticated roles. List users (supports `role`, `isActive`).
-- `GET /api/users/:id` — All authenticated roles. Get single user.
-- `PATCH /api/users/:id/role` — `admin` only. Update user role.
-- `PATCH /api/users/:id/deactivate` — `admin` only. Deactivate user.
-- `PATCH /api/users/:id/reactivate` — `admin` only. Reactivate user.
+| Group | Method & Path | Access | Description |
+| :--- | :--- | :--- | :--- |
+| **Health** | `GET /` | Public | Backend health check |
+| **Auth** | `POST /api/auth/register` | Public (rate-limited) | Register user (`engineer` default) |
+| **Auth** | `POST /api/auth/login` | Public (rate-limited) | Authenticate and return JWT |
+| **Auth** | `GET /api/auth/me` | Authenticated | Get current user profile |
+| **Incidents** | `POST /api/incidents` | `admin`, `manager`, `engineer` | Create incident |
+| **Incidents** | `GET /api/incidents` | Authenticated | List incidents (`status`, `priority`, `assignee`, `search`, `page`, `limit`) |
+| **Incidents** | `GET /api/incidents/:id` | Authenticated | Get single incident |
+| **Incidents** | `PATCH /api/incidents/:id` | `admin`, `manager`, `engineer` | Update `title`, `description`, `category`, `tags` |
+| **Incidents** | `PATCH /api/incidents/:id/status` | `admin`, `manager`, `engineer` | Update lifecycle `status` |
+| **Incidents** | `PATCH /api/incidents/:id/assign` | `admin`, `manager` | Assign incident (`{ assigneeId }`) |
+| **Incidents** | `DELETE /api/incidents/:id` | `admin`, `manager` | Delete incident |
+| **Comments** | `POST /api/incidents/:incidentId/comments` | Authenticated | Add comment to incident |
+| **Comments** | `GET /api/incidents/:incidentId/comments` | Authenticated | List comments for incident |
+| **Comments** | `PATCH /api/comments/:id` | Author only | Edit comment |
+| **Comments** | `DELETE /api/comments/:id` | Author, `admin`, `manager` | Delete comment |
+| **Teams** | `GET /api/teams` | Authenticated | List all teams |
+| **Teams** | `GET /api/teams/:id` | Authenticated | Get single team |
+| **Teams** | `POST /api/teams` | `admin` | Create team |
+| **Teams** | `PATCH /api/teams/:id` | `admin` | Update team `name`, `description`, `lead` |
+| **Teams** | `PATCH /api/teams/:id/members` | `admin` | Add team member (`{ userId }`) |
+| **Teams** | `DELETE /api/teams/:id/members/:userId` | `admin` | Remove team member |
+| **Teams** | `DELETE /api/teams/:id` | `admin` | Delete team (blocked if incidents reference it) |
+| **Users** | `GET /api/users` | Authenticated | List users (`role`, `isActive`) |
+| **Users** | `GET /api/users/:id` | Authenticated | Get single user |
+| **Users** | `PATCH /api/users/:id/role` | `admin` | Change user role |
+| **Users** | `PATCH /api/users/:id/deactivate` | `admin` | Deactivate user |
+| **Users** | `PATCH /api/users/:id/reactivate` | `admin` | Reactivate user |
 
 ---
 
@@ -279,48 +256,48 @@ All endpoints except `/`, `/api/auth/register`, and `/api/auth/login` require `A
 
 | Role | Incidents | Comments | Teams & Users |
 | :--- | :--- | :--- | :--- |
-| **admin** | Create, view, edit, status, assign, delete | Create, edit own, delete any | Full team & user management |
-| **manager** | Create, view, edit, status, assign, delete | Create, edit own, delete any | Read-only (`GET`) |
-| **engineer** | Create, view, edit, status | Create, edit/delete own | Read-only (`GET`) |
-| **viewer** | View *(note: `PATCH /api/incidents/:id` currently lacks `authorize`)* | Create, edit/delete own | Read-only (`GET`) |
+| **`admin`** | Create, view, edit, status, assign, delete | Create, edit own, delete any | Full team & user management |
+| **`manager`** | Create, view, edit, status, assign, delete | Create, edit own, delete any | Read-only (`GET`) |
+| **`engineer`** | Create, view, edit, status | Create, edit/delete own | Read-only (`GET`) |
+| **`viewer`** | View only | Create, edit/delete own | Read-only (`GET`) |
 
 ---
 
-## Testing & Build Commands
+## Testing & Verification
 
-### Frontend (`frontend/`)
+### Commands
 ```bash
-npm run lint     # Run ESLint across src/
-npm run build    # Build production bundle to frontend/dist/
-npm run preview  # Preview production build locally
+# Frontend (from frontend/)
+npm run lint     # ESLint
+npm run build    # Production Vite build
+
+# Backend (from backend/)
+npm test         # Security & RBAC test suite (node --test tests/*.test.js)
 ```
 
-### Backend (`backend/`)
-```bash
-npm test         # Placeholder only ("Error: no test specified") — no automated test suite exists yet
-```
+### Verified Results
+- **Frontend ESLint (`npm run lint`):** Passed (`0` errors, `0` warnings).
+- **Frontend Production Build (`npm run build`):** Passed (`1947` modules built to `frontend/dist/`).
+- **Backend Syntax Checks (`node -c` across `backend/src/**/*.js` and `backend/tests/**/*.js`):** Passed.
+- **Backend Automated Security Tests (`npm test`):** `5/5` tests passed covering Helmet headers, malformed JSON handling, registration normalization/validation/duplicate rejection, inactive/invalid login handling, RBAC enforcement, and login HTTP `429` rate limiting.
+  - *Note:* Backend tests use mocked Mongoose model methods (`User`, `Incident`, `Comment`) against the Express app and do not represent full live MongoDB end-to-end automated testing.
 
 ---
 
-## Known Limitations & Incomplete Features
+## Known Limitations
 
-- **Placeholder Pages:** `AnalyticsPage`, `ProfilePage`, and `SettingsPage` render empty-state placeholders with no backend endpoints.
-- **Dashboard Placeholders:** `Avg. Time to Acknowledge`, `SLA Compliance`, and `ActivityFeed` on `DashboardPage` are UI stubs (`"—"` / `"Coming soon"`).
-- **File Attachments:** `AttachmentUpload` on `CreateIncidentForm` is UI-only; files are not uploaded or persisted, and `IncidentDetailsPage` does not render `attachments`.
-- **Missing Incident/Comment UI Actions:** Backend endpoints exist for `DELETE /api/incidents/:id`, `PATCH /api/comments/:id`, and `DELETE /api/comments/:id`, but have no frontend UI controls.
-- **Team Reassignment & Unassignment:** `IncidentMetaCard` displays `Team` as read-only, and assignee cannot be cleared back to `null` via the UI.
-- **Backend Gaps:**
-  - `PATCH /api/incidents/:id` lacks `authorize(...)` RBAC middleware.
-  - `teamController` (`addTeamMember` / `removeTeamMember`) updates `Team.members` without syncing `User.team`.
-  - `deleteIncident` does not cascade-delete associated `Comment` documents.
-  - `loginUser` does not check `user.isActive` before issuing a token (though `protect` blocks deactivated users on subsequent requests).
-  - No rate limiting, `helmet`, or password-length validation on backend auth routes.
-- **Case-Sensitive Import Path:** Several frontend files import `../contexts/AuthContext` while the file on disk is `frontend/src/contexts/authContext.jsx`; this works on Windows but will fail on case-sensitive filesystems (Linux/Docker) unless normalized.
-- **No Automated Tests:** Neither `backend/` nor `frontend/` has unit or integration tests yet.
+- **JWT stored in `localStorage`:** Tokens are stored in `localStorage` rather than `httpOnly` cookies, making them accessible to client-side scripts in the event of an XSS vulnerability.
+- **No token revocation before expiry:** Issued JWTs remain valid until `JWT_EXPIRES_IN`, though `protect` verifies `user.isActive` against MongoDB on each request.
+- **In-memory rate limiter:** `express-rate-limit` uses its default in-memory store, which resets on server restart and does not share state across multiple instances.
+- **UI-only attachment upload:** `AttachmentUpload` on `CreateIncidentForm` manages selected file metadata in local UI state only; files are not uploaded or persisted, and `IncidentDetailsPage` does not render `attachments`.
+- **Placeholder pages & stubs:** `AnalyticsPage`, `ProfilePage`, and `SettingsPage` render empty-state placeholders; `DashboardPage` KPIs for *Avg. Time to Acknowledge*, *SLA Compliance*, and `ActivityFeed` are UI stubs with no backend data sources.
+- **Missing UI controls for existing backend endpoints:** `DELETE /api/incidents/:id`, `PATCH /api/comments/:id`, and `DELETE /api/comments/:id` have no frontend UI controls; `IncidentMetaCard` displays `Team` as read-only and does not support clearing `Assignee` back to `null`.
+- **Team-User sync & cascade deletion:** `teamController` (`addTeamMember` / `removeTeamMember`) updates `Team.members` without syncing `User.team`, and `deleteIncident` does not cascade-delete associated `Comment` documents.
+- **Topbar buttons:** Search and Notifications buttons in `Topbar` have no handlers wired in `AppLayout`.
 
 ---
 
-## Attribution & License
+## Attribution
 
-- **Original Upstream Author:** **Soham Dave** — GitHub: [https://github.com/Sohxmdv](https://github.com/Sohxmdv)
-- **License:** MIT License
+- **Upstream Attribution:** OpsDesk is adapted from **Incidex** by **Soham Dave** ([https://github.com/Sohxmdv/incidex](https://github.com/Sohxmdv/incidex)).
+- **License Note:** No standalone `LICENSE` file is included in the repository; all rights and licensing terms remain subject to the original upstream repository.
