@@ -6,8 +6,10 @@ import IncidentTable from "../features/incidents/components/IncidentTable";
 import Pagination from "../components/ui/Pagination";
 import { useIncidents } from "../features/incidents/hooks/useIncidents";
 import { STATUS_OPTIONS, PRIORITY_OPTIONS } from "../features/incidents/constants";
+import { useAuth } from "../contexts/authContext";
 
 const PAGE_SIZE = 10;
+const INCIDENT_CREATE_ROLES = ["admin", "manager", "engineer"];
 
 // Maps a raw backend incident document to the shape IncidentTable expects
 const formatIncidentForTable = (incident) => ({
@@ -24,6 +26,7 @@ const formatIncidentForTable = (incident) => ({
 
 function IncidentsPage() {
     const navigate = useNavigate();
+    const { user } = useAuth();
 
     // Filters/pagination live in the URL, per Frontend Architecture §6 -
     // makes the current view bookmarkable/shareable and survives refresh
@@ -60,13 +63,14 @@ function IncidentsPage() {
     });
 
     const incidents = data?.incidents ?? [];
+    const canCreateIncident = INCIDENT_CREATE_ROLES.includes(user?.role);
 
     return (
         <div className="flex flex-col h-full">
             <PageHeader
                 title="Incidents"
                 subtitle="Track, prioritize, and resolve incidents across your organization."
-                actions={
+                actions={canCreateIncident && (
                     <button
                         type="button"
                         onClick={() => navigate("/incidents/new")}
@@ -80,7 +84,7 @@ function IncidentsPage() {
                         <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
                         New Incident
                     </button>
-                }
+                )}
             />
 
             <div className="flex-1 overflow-y-auto">

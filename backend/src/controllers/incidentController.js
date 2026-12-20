@@ -6,6 +6,16 @@ const Team = require("../models/Team");
 const VALID_PRIORITIES = ["low", "medium", "high", "critical"];
 const VALID_CATEGORIES = ["infrastructure", "application", "security", "data", "third_party"];
 const VALID_STATUSES = ["open", "in_progress", "on_hold", "resolved", "closed"];
+const MAX_PAGE_SIZE = 100;
+
+const parsePositiveInteger = (value) => {
+    if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
+        return null;
+    }
+
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+};
 
 /**
  * Helper to validate MongoDB ObjectId format before querying.
@@ -129,6 +139,29 @@ const getIncidents = async (req, res) => {
     try {
         const { status, priority, assignee, search, page = 1, limit = 10 } = req.query;
 
+        const pageNum = typeof page === "number" ? page : parsePositiveInteger(page);
+        const requestedLimit = typeof limit === "number" ? limit : parsePositiveInteger(limit);
+        if (
+            !Number.isSafeInteger(pageNum) ||
+            pageNum < 1 ||
+            !Number.isSafeInteger(requestedLimit) ||
+            requestedLimit < 1
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Page and limit must be positive integers",
+            });
+        }
+
+        const limitNum = Math.min(requestedLimit, MAX_PAGE_SIZE);
+        const skip = (pageNum - 1) * limitNum;
+        if (!Number.isSafeInteger(skip)) {
+            return res.status(400).json({
+                success: false,
+                message: "Page is too large",
+            });
+        }
+
         const filter = {};
         if (status) filter.status = status;
         if (priority) filter.priority = priority;
@@ -161,10 +194,6 @@ const getIncidents = async (req, res) => {
 
             filter.$or = orConditions;
         }
-
-        const pageNum = Math.max(parseInt(page, 10) || 1, 1);
-        const limitNum = Math.max(parseInt(limit, 10) || 10, 1);
-        const skip = (pageNum - 1) * limitNum;
 
         const [incidents, total] = await Promise.all([
             Incident.find(filter)

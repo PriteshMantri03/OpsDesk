@@ -8,6 +8,7 @@ const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const helmet = require("helmet");
+const { apiRateLimiter, writeRateLimiter } = require("./middleware/rateLimitMiddleware");
 
 /**
  * app.js
@@ -36,6 +37,9 @@ app.use(express.json({ limit: "1mb" }));
 
 // Parse cookies on incoming requests.
 app.use(cookieParser());
+
+app.use("/api", apiRateLimiter);
+app.use("/api", writeRateLimiter);
 
 app.use("/api/auth", authRoutes);
 
