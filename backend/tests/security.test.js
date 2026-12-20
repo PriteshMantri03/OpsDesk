@@ -13,6 +13,7 @@ const User = require("../src/models/User");
 const Incident = require("../src/models/Incident");
 const Comment = require("../src/models/Comment");
 const generateToken = require("../src/utils/generateToken");
+const validateEnvironment = require("../src/config/validateEnvironment");
 
 const makeQuery = (doc) => ({
     select: async () => doc,
@@ -309,6 +310,171 @@ test("RBAC enforces viewer restrictions and permits authorized incident/comment 
         Incident.findById = origIncidentFindById;
         Comment.create = origCommentCreate;
     }
+});
+
+test("Incident pagination rejects invalid values and caps page size at 100", async () => {
+    const origFindById = User.findById;
+    const origIncidentFind = Incident.find;
+    const origIncidentCount = Incident.countDocuments;
+    const viewerId = new mongoose.Types.ObjectId();
+    User.findById = () => makeQuery({ _id: viewerId, role: "viewer", isActive: true });
+
+    try {
+        const token = generateToken(viewerId, "viewer");
+        for (const query of ["page=0", "page=-1", "page=1.5", "page=abc", "limit=0", "limit=abc"]) {
+            const invalid = await request(`/api/incidents?${query}`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            assert.equal(invalid.status, 400, `Expected ${query} to be rejected`);
+        }
+
+        let capturedSkip;
+        let capturedLimit;
+        const chain = {
+            populate() { return this; },
+            sort() { return this; },
+            skip(value) { capturedSkip = value; return this; },
+            limit(value) { capturedLimit = value; return this; },
+            then(resolve, reject) { return Promise.resolve([]).then(resolve, reject); },
+        };
+        Incident.find = () => chain;
+        Incident.countDocuments = async () => 0;
+
+        const capped = await request("/api/incidents?page=2&limit=250", {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        assert.equal(capped.status, 200);
+        assert.equal(capped.body.page, 2);
+        assert.equal(capturedLimit, 100);
+        assert.equal(capturedSkip, 100);
+    } finally {
+        User.findById = origFindById;
+        Incident.find = origIncidentFind;
+        Incident.countDocuments = origIncidentCount;
+    }
+});
+
+test("User list selects only fields needed by role-specific frontend features", async () => {
+    const origFindById = User.findById;
+    const origFind = User.find;
+    const viewerId = new mongoose.Types.ObjectId();
+    const adminId = new mongoose.Types.ObjectId();
+    const targetId = new mongoose.Types.ObjectId();
+    const userFor = (id, role) => ({ _id: id, role, isActive: true });
+    User.findById = (id) => {
+        const user = id.toString() === adminId.toString()
+            ? userFor(adminId, "admin")
+            : userFor(viewerId, "viewer");
+        return makeQuery(user);
+    };
+
+    try {
+        let projection;
+        User.find = () => ({
+            select(value) { projection = value; return this; },
+            sort() { return this; },
+            then(resolve, reject) {
+                return Promise.resolve([
+                    { _id: viewerId, firstName: "View", lastName: "User" },
+                ]).then(resolve, reject);
+            },
+        });
+
+        const viewerResponse = await request("/api/users", {
+            headers: { Authorization: `Bearer ${generateToken(viewerId, "viewer")}` },
+        });
+        assert.equal(viewerResponse.status, 200);
+        assert.equal(projection, "_id firstName lastName");
+        assert.deepEqual(Object.keys(viewerResponse.body.users[0]).sort(), [
+            "_id",
+            "firstName",
+            "lastName",
+        ]);
+
+        const adminResponse = await request("/api/users", {
+            headers: { Authorization: `Bearer ${generateToken(adminId, "admin")}` },
+        });
+        assert.equal(adminResponse.status, 200);
+        assert.equal(projection, "_id firstName lastName email role isActive");
+
+        let detailProjection;
+        const detailUser = {
+            _id: targetId,
+            firstName: "Target",
+            lastName: "User",
+            email: "target@example.com",
+            role: "engineer",
+            team: { _id: new mongoose.Types.ObjectId(), name: "Platform" },
+        };
+        User.findById = (id) => {
+            if (id.toString() !== targetId.toString()) {
+                return makeQuery(userFor(viewerId, "viewer"));
+            }
+            return {
+                select(value) { detailProjection = value; return this; },
+                populate() { return this; },
+                then(resolve, reject) {
+                    const selectedUser = Object.fromEntries(
+                        detailProjection.split(" ").map((field) => [field, detailUser[field]])
+                    );
+                    return Promise.resolve(selectedUser).then(resolve, reject);
+                },
+            };
+        };
+
+        const detailResponse = await request(`/api/users/${targetId}`, {
+            headers: { Authorization: `Bearer ${generateToken(viewerId, "viewer")}` },
+        });
+        assert.equal(detailResponse.status, 200);
+        assert.equal(detailProjection, "_id firstName lastName");
+        assert.deepEqual(Object.keys(detailResponse.body.user).sort(), [
+            "_id",
+            "firstName",
+            "lastName",
+        ]);
+    } finally {
+        User.findById = origFindById;
+        User.find = origFind;
+    }
+});
+
+test("Environment validation rejects weak secrets and invalid production configuration", () => {
+    const validConfig = {
+        JWT_SECRET: "A9!bC2#dE5@fG8$hJ1%kL4^mN7&oP0*qR3(sT6)",
+        MONGO_URI: "mongodb://localhost:27017/opsdesk",
+        CLIENT_ORIGIN: "https://opsdesk.example",
+        NODE_ENV: "production",
+    };
+
+    assert.doesNotThrow(() => validateEnvironment(validConfig));
+    assert.throws(
+        () => validateEnvironment({ ...validConfig, JWT_SECRET: "your_super_secret_key_here" }),
+        /JWT_SECRET/
+    );
+    assert.throws(
+        () => validateEnvironment({ ...validConfig, JWT_SECRET: "short" }),
+        /JWT_SECRET/
+    );
+    assert.throws(
+        () => validateEnvironment({ ...validConfig, JWT_SECRET: "a".repeat(40) }),
+        /JWT_SECRET/
+    );
+    assert.throws(
+        () => validateEnvironment({ ...validConfig, MONGO_URI: "" }),
+        /MONGO_URI/
+    );
+    assert.throws(
+        () => validateEnvironment({ ...validConfig, MONGO_URI: "mongodb://" }),
+        /MONGO_URI/
+    );
+    assert.throws(
+        () => validateEnvironment({ ...validConfig, CLIENT_ORIGIN: "http://opsdesk.example" }),
+        /HTTPS/
+    );
+    assert.throws(
+        () => validateEnvironment({ ...validConfig, CLIENT_ORIGIN: "https://opsdesk.example/app" }),
+        /CLIENT_ORIGIN/
+    );
 });
 
 test("Login rate limiting returns 429 when limit is exceeded", async () => {

@@ -39,7 +39,7 @@ OpsDesk provides engineering and operations teams with a structured workflow to 
 
 ### Authentication & Authorization
 - User registration (`POST /api/auth/register`, defaulting to the `engineer` role) and login (`POST /api/auth/login`).
-- JWT Bearer authentication with session persistence via `localStorage` (`incidex_token`) and `/api/auth/me` session bootstrapping.
+- JWT Bearer authentication with session persistence via `localStorage` (`incidex_token`) and `/api/auth/me` session bootstrapping. This preserves current behavior but leaves tokens accessible to JavaScript in the event of XSS; a future security change should migrate to short-lived access tokens with Secure, HttpOnly, SameSite cookies and appropriate CSRF protections.
 - Logout support and protected route guards (`ProtectedRoute`, `RoleProtectedRoute`).
 - Four RBAC roles: `admin`, `manager`, `engineer`, and `viewer`.
 
@@ -62,10 +62,12 @@ OpsDesk provides engineering and operations teams with a structured workflow to 
 
 ### Backend Security Hardening
 - `helmet` security headers and `1mb` JSON body size limit.
-- `express-rate-limit` on `/api/auth/register` and `/api/auth/login` (HTTP `429` on limit exceeded).
+- Central startup validation for a strong, non-placeholder `JWT_SECRET`, MongoDB URI, and production HTTPS `CLIENT_ORIGIN`; validation errors never include secret values.
+- `express-rate-limit` on all API requests (default 600 per 15 minutes), API write methods (default 120 per 15 minutes), and stricter `/api/auth/register` and `/api/auth/login` endpoints (default 15 per 15 minutes); limits return HTTP `429` and can be configured with `API_RATE_LIMIT_MAX`, `API_WRITE_RATE_LIMIT_MAX`, and `AUTH_RATE_LIMIT_MAX`.
 - Email normalization (`trim().toLowerCase()`), email format validation, and minimum 8-character password enforcement.
 - Inactive user login rejection (`403`) and duplicate email conflict handling (`409`).
-- ObjectId, enum, and active-assignee validation across incident operations.
+- ObjectId, enum, active-assignee, positive-integer pagination, and maximum 100-item page-size validation across incident operations.
+- Role-appropriate user response projections that exclude password hashes and unnecessary account metadata.
 - RBAC enforcement on `PATCH /api/incidents/:id` (blocking `viewer` edits).
 - Centralized malformed-JSON (`400`), `404`, and global error handlers without leaking stack traces.
 
@@ -182,6 +184,16 @@ JWT_SECRET=your_super_secret_key_here
 JWT_EXPIRES_IN=7d
 ```
 
+Replace the example MongoDB URI and JWT secret with deployment-specific values before starting the backend. `JWT_SECRET` must be a non-placeholder value of at least 32 characters. In production, `CLIENT_ORIGIN` must be a valid HTTPS origin without a path.
+
+Optional API rate-limit overrides:
+
+```env
+API_RATE_LIMIT_MAX=600
+API_WRITE_RATE_LIMIT_MAX=120
+AUTH_RATE_LIMIT_MAX=15
+```
+
 ### Frontend (`frontend/.env`, optional)
 If omitted, `frontend/src/lib/axios.js` defaults to `http://localhost:5000/api`:
 
@@ -279,14 +291,14 @@ npm test         # Security & RBAC test suite (node --test tests/*.test.js)
 - **Frontend ESLint (`npm run lint`):** Passed (`0` errors, `0` warnings).
 - **Frontend Production Build (`npm run build`):** Passed (`1947` modules built to `frontend/dist/`).
 - **Backend Syntax Checks (`node -c` across `backend/src/**/*.js` and `backend/tests/**/*.js`):** Passed.
-- **Backend Automated Security Tests (`npm test`):** `5/5` tests passed covering Helmet headers, malformed JSON handling, registration normalization/validation/duplicate rejection, inactive/invalid login handling, RBAC enforcement, and login HTTP `429` rate limiting.
+- **Backend Automated Security Tests (`npm test`):** Tests cover Helmet headers, malformed JSON, registration/login validation, RBAC, bounded incident pagination, user response projections, startup environment validation, and API/auth rate limiting.
   - *Note:* Backend tests use mocked Mongoose model methods (`User`, `Incident`, `Comment`) against the Express app and do not represent full live MongoDB end-to-end automated testing.
 
 ---
 
 ## Known Limitations
 
-- **JWT stored in `localStorage`:** Tokens are stored in `localStorage` rather than `httpOnly` cookies, making them accessible to client-side scripts in the event of an XSS vulnerability.
+- **JWT stored in `localStorage`:** Tokens are accessible to client-side scripts in the event of an XSS vulnerability. Authentication remains bearer-token based for compatibility; plan a future migration to Secure, HttpOnly, SameSite cookies with CSRF protections.
 - **No token revocation before expiry:** Issued JWTs remain valid until `JWT_EXPIRES_IN`, though `protect` verifies `user.isActive` against MongoDB on each request.
 - **In-memory rate limiter:** `express-rate-limit` uses its default in-memory store, which resets on server restart and does not share state across multiple instances.
 - **UI-only attachment upload:** `AttachmentUpload` on `CreateIncidentForm` manages selected file metadata in local UI state only; files are not uploaded or persisted, and `IncidentDetailsPage` does not render `attachments`.

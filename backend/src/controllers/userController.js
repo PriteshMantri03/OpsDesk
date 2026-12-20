@@ -17,9 +17,11 @@ const getUsers = async (req, res) => {
         if (role) filter.role = role;
         if (isActive !== undefined) filter.isActive = isActive === "true";
 
+        const userProjection = req.user.role === "admin"
+            ? "_id firstName lastName email role isActive"
+            : "_id firstName lastName";
         const users = await User.find(filter)
-            .select("-password")
-            .populate("team", "name")
+            .select(userProjection)
             .sort({ firstName: 1, lastName: 1 });
 
         res.status(200).json({
@@ -50,8 +52,11 @@ const getUserById = async (req, res) => {
             });
         }
 
+        const userProjection = req.user.role === "admin"
+            ? "_id firstName lastName email role isActive team"
+            : "_id firstName lastName";
         const user = await User.findById(req.params.id)
-            .select("-password")
+            .select(userProjection)
             .populate("team", "name");
 
         if (!user) {

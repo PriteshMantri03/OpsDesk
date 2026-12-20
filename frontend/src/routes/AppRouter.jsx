@@ -47,7 +47,12 @@ const AppRouter = createBrowserRouter([
                 children: [
                     { index: true, element: <DashboardPage /> },
                     { path: "incidents", element: <IncidentsPage /> },
-                    { path: "incidents/new", element: <CreateIncidentPage /> },
+                    {
+                        element: <RoleProtectedRoute allow={["admin", "manager", "engineer"]} />,
+                        children: [
+                            { path: "incidents/new", element: <CreateIncidentPage /> },
+                        ],
+                    },
                     { path: "incidents/:id", element: <IncidentDetailsPage /> },
                     { path: "analytics", element: <AnalyticsPage /> },
                     { path: "profile", element: <ProfilePage /> },

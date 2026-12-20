@@ -5,6 +5,9 @@ dns.setServers(["8.8.8.8", "8.8.4.4"]);
 const dotenv = require("dotenv");
 dotenv.config();
 
+const validateEnvironment = require("./config/validateEnvironment");
+validateEnvironment();
+
 require("./models"); // ensures all schemas are registered before the app starts
 
 const app = require("./app");
